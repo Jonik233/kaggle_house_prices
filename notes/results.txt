@@ -2,8 +2,11 @@ model = LinearRegression()
 
 Training
 ------------------------------
-Train RMSE: 0.0414
+Train RMSE: 0.1905
 
 Validation
 ------------------------------
-Val RMSE: 0.0417
+Val RMSE: 0.1922
+
+
+Public Score: 0.20065
