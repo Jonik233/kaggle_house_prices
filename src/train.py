@@ -64,8 +64,8 @@ def train(plot=False, mlflow_tracking=False) -> None:
     if mlflow_tracking:
         tags = {
             "Model": "LinearRegression",
-            "DatasetVersion": "V1",
-            "PreprocessVersion": "V1"
+            "DatasetVersion": "V2",
+            "PreprocessVersion": "V2"
         }
         run_mlflow_tracking(
             model=model,
