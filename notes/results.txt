@@ -1,12 +1,13 @@
+DatasetVersion: V2, PreprocessingVersion: V2
+
 model = LinearRegression()
 
 Training
 ------------------------------
-Train RMSE: 0.1905
+Train RMSE: 0.1522
 
 Validation
 ------------------------------
-Val RMSE: 0.1922
+Val RMSE: 0.1553
 
-
-Public Score: 0.20065
+Public Score: 0.15240
