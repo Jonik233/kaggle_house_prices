@@ -33,7 +33,7 @@ def training_pipeline():
         try:
             preprocessor = DataPreprocessor.load(preprocessor_path)
         except FileNotFoundError:
-            preprocessor = DataPreprocessor(preprocessor_path, var_threshold=0.001)
+            preprocessor = DataPreprocessor(preprocessor_path, var_threshold=0.05)
             preprocessor.fit(df)
 
         inputs, labels = preprocessor.transform(df, split=True)
@@ -46,12 +46,12 @@ def training_pipeline():
         labels = np.array(train_data["labels"])
 
         train_config = {
-            "model": ElasticNet(alpha=0.1, l1_ratio=0.2, random_state=42),
+            "model": Ridge(alpha=2.4, random_state=42),
             "env_config": env_vars,
             "train_inputs": inputs,
             "train_labels": labels,
             "plot": True,
-            "mlflow_tracking": False
+            "mlflow_tracking": True
         }
 
         train(**train_config)

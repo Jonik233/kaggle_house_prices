@@ -51,7 +51,7 @@ def train(model, env_config:dict, train_inputs:np.ndarray, train_labels:np.ndarr
     # Running mlflow tracking in case mlflow tracking is True
     if mlflow_tracking:
         tags = {
-            "Model": model.__class__.__name__,
+            "Model": "LinearRegression",
             "DatasetVersion": "V4",
             "PreprocessVersion": "V4"
         }
