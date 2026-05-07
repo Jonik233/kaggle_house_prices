@@ -11,3 +11,6 @@ Validation
 Val RMSE: 0.1526
 
 Public Score: 0.14880
+
+
+State of work: need to separate fit and transform logic into distinct methods, look up gemini note

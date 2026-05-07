@@ -16,7 +16,7 @@ def run_mlflow_tracking(
     train_metrics: Dict[str, float],
     val_metrics: Dict[str, float],
     plot_path: str
-):
+) -> None:
 
     # Setting mlflow tracking uri to project root directory
     mlflow.set_tracking_uri(tracking_uri)

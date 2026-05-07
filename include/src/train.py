@@ -3,11 +3,11 @@ import joblib
 import numpy as np
 import pandas as pd
 from pathlib import Path
-from dotenv import dotenv_values
 
 from scores import get_scores
 from config import ENV_FILE_PATH
-from preprocessing import preprocess_data
+from dataloader import DataLoader
+from preprocessing import DataPreprocessor
 from plotting_utils import plot_learning_curves
 from mlflow_utils import run_mlflow_tracking
 
@@ -16,7 +16,7 @@ from sklearn.linear_model import LinearRegression
 np.random.seed(42)
 
 
-def train(plot=False, mlflow_tracking=False) -> None:
+def train(env_config:dict, train_inputs:np.ndarray, train_labels:np.ndarray, plot=False, mlflow_tracking=False) -> None:
     """
     Trains a specified model on the titanic dataset
     Saves metrics and model metadata using mlflow tracking in case mlflow_tracking is True
@@ -24,13 +24,6 @@ def train(plot=False, mlflow_tracking=False) -> None:
     :param mlflow_tracking: bool value, if True - tracks training experiment
     :return: None
     """
-
-    # Loading data
-    env_config = dotenv_values(ENV_FILE_PATH)
-    df = pd.read_csv(env_config["TRAIN_DATA_PATH"])
-
-    # Preprocessing data
-    train_inputs, train_labels = preprocess_data(df=df, split=True)
 
     # Model initialization
     model = LinearRegression()
@@ -71,7 +64,7 @@ def train(plot=False, mlflow_tracking=False) -> None:
             model=model,
             model_name=tags["Model"],
             inputs=train_inputs,
-            tracking_uri=env_config["MLFLOW_RUNS_PATH"],
+            tracking_uri=env_config["ML_TRACKING_URI"],
             experiment_name=tags["Model"],
             run_name=f"Run: DatasetVersion {tags['DatasetVersion']}, Preprocessing {tags['PreprocessVersion']}",
             tags=tags,
@@ -81,5 +74,6 @@ def train(plot=False, mlflow_tracking=False) -> None:
         )
 
 
-if __name__ == "__main__":
-    train(plot=True, mlflow_tracking=True)
+# if __name__ == "__main__":
+#     env_config = dotenv_values(ENV_FILE_PATH)
+#     train(env_config, plot=True, mlflow_tracking=False)
