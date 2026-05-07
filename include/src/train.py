@@ -1,32 +1,27 @@
 import os
 import joblib
 import numpy as np
-import pandas as pd
 from pathlib import Path
 
-from scores import get_scores
-from config import ENV_FILE_PATH
-from dataloader import DataLoader
-from preprocessing import DataPreprocessor
-from plotting_utils import plot_learning_curves
-from mlflow_utils import run_mlflow_tracking
-
-from sklearn.linear_model import LinearRegression
+from include.src.scores import get_scores
+from include.src.plotting_utils import plot_learning_curves
+from include.src.mlflow_utils import run_mlflow_tracking
 
 np.random.seed(42)
 
 
-def train(env_config:dict, train_inputs:np.ndarray, train_labels:np.ndarray, plot=False, mlflow_tracking=False) -> None:
+def train(model, env_config:dict, train_inputs:np.ndarray, train_labels:np.ndarray, plot=False, mlflow_tracking=False) -> None:
     """
     Trains a specified model on the titanic dataset
     Saves metrics and model metadata using mlflow tracking in case mlflow_tracking is True
+    :param model:
+    :param env_config:
+    :param train_inputs:
+    :param train_labels:
     :param plot: bool value, if True - plots the training metrics
     :param mlflow_tracking: bool value, if True - tracks training experiment
     :return: None
     """
-
-    # Model initialization
-    model = LinearRegression()
 
     # Fetching metrics using cross validation
     train_metrics, val_metrics = get_scores(model, train_inputs, train_labels)
@@ -56,9 +51,9 @@ def train(env_config:dict, train_inputs:np.ndarray, train_labels:np.ndarray, plo
     # Running mlflow tracking in case mlflow tracking is True
     if mlflow_tracking:
         tags = {
-            "Model": "LinearRegression",
-            "DatasetVersion": "V3",
-            "PreprocessVersion": "V3"
+            "Model": model.__class__.__name__,
+            "DatasetVersion": "V4",
+            "PreprocessVersion": "V4"
         }
         run_mlflow_tracking(
             model=model,
@@ -72,8 +67,3 @@ def train(env_config:dict, train_inputs:np.ndarray, train_labels:np.ndarray, plo
             val_metrics=val_metrics,
             plot_path="plot.png"
         )
-
-
-# if __name__ == "__main__":
-#     env_config = dotenv_values(ENV_FILE_PATH)
-#     train(env_config, plot=True, mlflow_tracking=False)

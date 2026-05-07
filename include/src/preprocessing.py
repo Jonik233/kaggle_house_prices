@@ -1,7 +1,7 @@
 import joblib
 import numpy as np
 import pandas as pd
-from typing import Union, Tuple
+from typing import Union, Tuple, List
 
 from sklearn.pipeline import Pipeline
 from sklearn.impute import SimpleImputer
@@ -9,59 +9,138 @@ from sklearn.preprocessing import StandardScaler
 from sklearn.feature_extraction import DictVectorizer
 from sklearn.feature_selection import VarianceThreshold
 
-from config import (
+from include.src.config import (
     TARGET,
     LOG_SCALE_COLUMNS,
     STANDARD_SCALE_COLUMNS,
     COLUMNS_TO_DROP,
-    NUMERICAL_COLUMNS_TO_FILL,
-    CATEGORICAL_COLUMNS_TO_FILL,
     COLUMNS_TO_BIN,
-    CONVERT_TYPES,
-    VAR_THRESHOLD
+    CONVERT_TO_DTYPES
 )
 
 np.random.seed(42)
 
 
-################### PreprocessingVersion: V3 ###################
+################### PreprocessingVersion: V4 ###################
 
 
 class DataPreprocessor:
 
-    def __init__(self, save_path:str):
+    def __init__(self, save_path:str|None=None, var_threshold:float=0.01, verbose:bool=True):
         self.save_path = save_path
+        self.verbose = verbose
 
         # Initializing preprocessors
         self.num_imputer = SimpleImputer(strategy="mean")
-        self.cat_imputer = SimpleImputer(strategy="most_frequent")
+        self.cat_imputer = SimpleImputer(strategy="constant", fill_value="NA")
         self.encoder = DictVectorizer(separator="_")
         self.scaler = StandardScaler()
         self.selector_pipe = Pipeline([
-            ( "variance_thr", VarianceThreshold(threshold=VAR_THRESHOLD) )
+            ( "variance_thr", VarianceThreshold(threshold=var_threshold) )
         ]).set_output(transform="pandas")
 
         # Initializing flag for marking fitting step
         self.is_fitted = False
 
+        # Initializing feature config
+        self.log_scale_columns = LOG_SCALE_COLUMNS.copy()
+        self.standard_scale_columns = STANDARD_SCALE_COLUMNS.copy()
+        self.numerical_columns_to_fill = None
+        self.categorical_columns_to_fill = None
+        self.columns_to_bin = COLUMNS_TO_BIN.copy()
+        self.convert_to_dtypes = CONVERT_TO_DTYPES.copy()
 
-    def fill_na(self, df: pd.DataFrame) -> pd.DataFrame:
 
-        # Converting columns specified in CONVERT_TYPES to needed data types
-        for cat, tp in CONVERT_TYPES.items():
-            df[cat] = df[cat].astype(tp)
+    def fit(self, df:pd.DataFrame) -> object:
+        self._run_fit_pipeline(df)
+        self.is_fitted = True
+        if self.save_path is not None: self._save()
+        return self
 
+
+    def _filter_out_columns(self, df_columns: List[str]) -> None:
+        available_cols = set(df_columns)
+        self.log_scale_columns = [c for c in self.log_scale_columns if c in available_cols]
+        self.standard_scale_columns = [c for c in self.standard_scale_columns if c in available_cols]
+
+
+    def _run_fit_pipeline(self, df:pd.DataFrame) -> object:
+
+        # Creating a copy to preserve original data frame in case transform method will be invoked on this same data
+        df_work = df.copy()
+
+        # Dropping redundant columns
+        df_work = df_work.drop(columns=COLUMNS_TO_DROP, errors="ignore")
+
+        ### Recreating type conversion ###
+        df_work = self.convert_cat_to_new_tps(df_work)
+
+        ### Fitting imputers and imitating further transformations from fill_na method ###
+        self.numerical_columns_to_fill = df_work.select_dtypes(include=[np.number]).columns.tolist()
+        self.numerical_columns_to_fill.remove(TARGET)
+        df_work[self.numerical_columns_to_fill] = self.num_imputer.fit_transform(df_work[self.numerical_columns_to_fill])
+
+        self.categorical_columns_to_fill = df_work.select_dtypes(include=["object"]).columns.tolist()
+        df_work[self.categorical_columns_to_fill] = self.cat_imputer.fit_transform(df_work[self.categorical_columns_to_fill])
+
+        no_garage_indxs = df_work.GarageYrBlt.isna()
+        df_work.loc[no_garage_indxs, "GarageYrBlt"] = df_work.loc[no_garage_indxs, "YearBuilt"]
+
+        # Creating additional columns, rich in information
+        df_work["GarageAge"] = (df_work["YrSold"] - df_work["GarageYrBlt"]).clip(lower=0)
+        df_work["HouseAge"] = (df_work["YrSold"] - df_work["YearBuilt"]).clip(lower=0)
+
+        ### Recreating column binning ###
+        df_work = self.bin_columns(df_work)
+
+        ### Fitting encoder and applying further transformations from encode method ###
+        df_dict = df_work.to_dict(orient="records")
+
+        # Applying encoder
+        df_sparse = self.encoder.fit_transform(df_dict)
+
+        # Recreating data frame
+        df_columns = self.encoder.get_feature_names_out()
+        df_work = pd.DataFrame(
+            data=df_sparse.toarray(),
+            columns=df_columns,
+            index=df_work.index
+        )
+
+        ### Fitting selector pipeline and applying further transformations from select_features method ###
+        # Dropping redundant columns
+        df_work = df_work.drop(columns=COLUMNS_TO_DROP, errors="ignore")
+
+        # Fitting feature selectors
+        df_work = self.selector_pipe.fit_transform(df_work)
+
+        # Filtering out unselected features from config
+        self._filter_out_columns(df_columns=df_work.columns.tolist())
+
+        ### Fitting scaler and applying further transformations from scale method ###
+        # Applying log-scaling
+        df_work[self.log_scale_columns] = np.log1p(df_work[self.log_scale_columns])
+
+        # Applying standard scaling
+        df_work[self.standard_scale_columns] = self.scaler.fit_transform(df_work[self.standard_scale_columns])
+
+        return self
+
+
+    def transform(self, df:pd.DataFrame, split:bool=False) -> Union[np.ndarray, Tuple[np.ndarray, np.ndarray]]:
         if not self.is_fitted:
-            self.num_imputer.fit(df[NUMERICAL_COLUMNS_TO_FILL])
-            self.cat_imputer.fit(df[CATEGORICAL_COLUMNS_TO_FILL])
+            raise ValueError("Preprocessor not fitted!")
+        return self._run_transformer_pipeline(df.copy(), split=split)
+
+
+    def fill_na(self, df:pd.DataFrame) -> pd.DataFrame:
+
+        # Dropping redundant columns
+        df = df.drop(columns=COLUMNS_TO_DROP, errors="ignore")
 
         # Applying imputers
-        df[NUMERICAL_COLUMNS_TO_FILL] = self.num_imputer.transform(df[NUMERICAL_COLUMNS_TO_FILL])
-        df[CATEGORICAL_COLUMNS_TO_FILL] = self.cat_imputer.transform(df[CATEGORICAL_COLUMNS_TO_FILL])
-
-        # All other categorical features fill with NA category
-        categorical_columns = df.dtypes=="object"
-        df.loc[:, categorical_columns] = df.loc[:, categorical_columns].fillna("NA")
+        df[self.numerical_columns_to_fill] = self.num_imputer.transform(df[self.numerical_columns_to_fill])
+        df[self.categorical_columns_to_fill] = self.cat_imputer.transform(df[self.categorical_columns_to_fill])
 
         # Custom na filling for GarageYrBlt feature
         no_garage_indxs = df.GarageYrBlt.isna()
@@ -70,13 +149,24 @@ class DataPreprocessor:
         return df
 
 
+    def add_custom_columns(self, df:pd.DataFrame) -> pd.DataFrame:
+        df["GarageAge"] = (df["YrSold"] - df["GarageYrBlt"]).clip(lower=0)
+        df["HouseAge"] = (df["YrSold"] - df["YearBuilt"]).clip(lower=0)
+        return df
+
+
+    def convert_cat_to_new_tps(self, df: pd.DataFrame) -> pd.DataFrame:
+        if len(self.convert_to_dtypes) != 0:
+            for cat, tp in self.convert_to_dtypes.items():
+                df[cat] = df[cat].astype(tp)
+
+        return df
+
+
     def encode(self, df: pd.DataFrame) -> pd.DataFrame:
 
         # Converting DataFrame into dict object
         df_dict = df.to_dict(orient="records")
-
-        if not self.is_fitted:
-            self.encoder.fit(df.to_dict(orient="records"))
 
         # Applying encoder
         df_sparse = self.encoder.transform(df_dict)
@@ -95,36 +185,24 @@ class DataPreprocessor:
     def scale(self, df: pd.DataFrame) -> pd.DataFrame:
 
         # Applying log-scaling
-        df[LOG_SCALE_COLUMNS] = np.log1p(df[LOG_SCALE_COLUMNS])
-
-        if not self.is_fitted:
-            self.scaler.fit(df[STANDARD_SCALE_COLUMNS])
+        if len(self.log_scale_columns) != 0:
+            df[self.log_scale_columns] = np.log1p(df[self.log_scale_columns])
 
         # Applying standard scaling
-        df[STANDARD_SCALE_COLUMNS] = self.scaler.transform(df[STANDARD_SCALE_COLUMNS])
+        if len(self.standard_scale_columns) != 0:
+            df[self.standard_scale_columns] = self.scaler.transform(df[self.standard_scale_columns])
+
         return df
 
 
-    def select_features(self, df:pd.DataFrame, verbose:bool=True) -> pd.DataFrame:
-        """
-        Drops redundant columns and conducts feature selection using a Pipeline.
-        :param verbose: if set to True logs percentage of selected features
-        :param df: input pandas.DataFrame
-        :return: pandas.DataFrame
-        """
-
-        # Dropping redundant columns
-        df = df.drop(columns=COLUMNS_TO_DROP, errors="ignore")
-
-        if not self.is_fitted:
-            self.selector_pipe.fit(df)
+    def select_features(self, df:pd.DataFrame) -> pd.DataFrame:
 
         # Applying selectors
         num_initial = df.shape[1]
         df = self.selector_pipe.transform(df)
 
         # Logging
-        if verbose:
+        if self.verbose:
             pipeline_items = self.selector_pipe.named_steps.items()
 
             print("\n" + "-"*50 + "\nSelecting features...\n" + "-"*50)
@@ -143,19 +221,21 @@ class DataPreprocessor:
     def bin_columns(self, df: pd.DataFrame) -> pd.DataFrame:
 
         # Binning
-        for column in COLUMNS_TO_BIN:
-            mappings = {
-                old_value: cls
-                for cls, old_values in COLUMNS_TO_BIN[column].items()
-                for old_value in old_values
-            }
-            df[column] = df[column].replace(mappings)
+        if len(self.columns_to_bin) != 0:
+            for column in self.columns_to_bin:
+                mappings = {
+                    old_value: cls
+                    for cls, old_values in self.columns_to_bin[column].items()
+                    for old_value in old_values
+                }
+                df[column] = df[column].replace(mappings)
 
         return df
 
 
-    def preprocess_data(self, df: pd.DataFrame,
-                        split: bool = False) -> Union[np.ndarray, Tuple[np.ndarray, np.ndarray]]:
+    def _run_transformer_pipeline(self, df: pd.DataFrame,
+                                        split: bool = False
+                                  ) -> Union[np.ndarray, Tuple[np.ndarray, np.ndarray]]:
         """
         Applies a pipeline of transformations to a given pandas.DataFrame
         :param df: input pandas.DataFrame
@@ -168,9 +248,16 @@ class DataPreprocessor:
         if split:
             labels = df[[TARGET]].values.ravel().astype(np.float32)
             labels = np.log1p(labels)
+            df = df.drop(columns=[TARGET])
+
+        # Converting columns specified in CONVERT_TYPES to needed data types
+        df = self.convert_cat_to_new_tps(df)
 
         # Filling nan values using numerical and categorical imputers
         df = self.fill_na(df)
+
+        # Creating additional columns, rich in information
+        df = self.add_custom_columns(df)
 
         # Binning columns
         df = self.bin_columns(df)
@@ -184,10 +271,6 @@ class DataPreprocessor:
         # Applying StandardScaler
         df = self.scale(df)
 
-        if not self.is_fitted:
-            self.is_fitted = True
-            self._save()
-
         inputs = df.values.astype(np.float32)
 
         if split:
@@ -197,6 +280,7 @@ class DataPreprocessor:
 
 
     def _save(self) -> None:
+        print("Saving DataPreprocessor object...")
         joblib.dump(self, self.save_path)
 
 

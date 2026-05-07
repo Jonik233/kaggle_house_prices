@@ -1,19 +1,19 @@
-####### Dataset Version: V3 #######
+####### Dataset Version: V4 #######
 
 
 # Path to env file with dir keys
-ENV_FILE_PATH = ".env"
+ENV_FILE_PATH = "include/.env"
 
 
 ##### Data types section #####
-CONVERT_TYPES = {
+CONVERT_TO_DTYPES = {
     "MSSubClass": "object",
     "OverallQual": "object",
     "OverallCond": "object"
 }
 
 
-##### Feature section #####
+##### Feature preprocessing section #####
 
 # Label of a target variable
 TARGET = "SalePrice"
@@ -69,7 +69,7 @@ STANDARD_SCALE_COLUMNS = [
 ]
 
 # Columns to drop
-COLUMNS_TO_DROP = ["Id", TARGET]
+COLUMNS_TO_DROP = ["Id"]
 
 # Numerical columns that need to be filled by na imputer
 NUMERICAL_COLUMNS_TO_FILL = ["MasVnrArea", "LotFrontage"]
@@ -77,7 +77,7 @@ NUMERICAL_COLUMNS_TO_FILL = ["MasVnrArea", "LotFrontage"]
 # Categorical columns that need to be filled by na imputer
 CATEGORICAL_COLUMNS_TO_FILL = ["Electrical"]
 
-# Columns that will be filled and their corresponding values
+# Columns that will be binned and their corresponding values
 COLUMNS_TO_BIN = {
     "Neighborhood": {
         "Ex": ["NoRidge", "NridgHt", "StoneBr"],
@@ -87,8 +87,3 @@ COLUMNS_TO_BIN = {
         "Po": ["MeadowV", "IDOTRR", "BrDale", "BrkSide", "Edwards", "OldTown"]
     }
 }
-
-######## Feature selection parameters section ########
-
-# Variance threshold
-VAR_THRESHOLD = 0.001

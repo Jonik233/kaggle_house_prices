@@ -1,25 +1,30 @@
 import optuna
 import numpy as np
 import pandas as pd
-from dotenv import dotenv_values
+
+from include.src.preprocessing import DataPreprocessor
 
 from sklearn.model_selection import KFold
 from sklearn.metrics import root_mean_squared_error
-
-import matplotlib.pyplot as plt
-from preprocessing import preprocess_data
-from optuna.visualization.matplotlib import plot_param_importances
-
-from sklearn.linear_model import LinearRegression, Lasso
+from sklearn.linear_model import LinearRegression, Ridge, Lasso, ElasticNet
 
 np.random.seed(42)
 
 
-def ml_objective(trial, trial_inputs, trial_labels):
+def ml_objective(trial, df: pd.DataFrame):
 
-    param_grid = {
-        "alpha": trial.suggest_float("alpha", 0, 3, step=0.1),
+    model_param_grid = {
+        "alpha": trial.suggest_float("alpha", 0.1, 3, step=0.1),
+        "l1_ratio": trial.suggest_float("l1_ratio", 0.1, 1, step=0.1)
     }
+
+    selector_param_grid = {
+        "var_threshold": trial.suggest_float("var_threshold", 1e-3, 1, log=True)
+    }
+
+    preprocessor = DataPreprocessor(**selector_param_grid, verbose=False)
+    preprocessor.fit(df)
+    trial_inputs, trial_labels = preprocessor.transform(df=df, split=True)
 
     cv = KFold(n_splits=5, shuffle=True, random_state=42)
     cv_predicts = np.empty(5)
@@ -28,7 +33,7 @@ def ml_objective(trial, trial_inputs, trial_labels):
         train_inputs, test_inputs = trial_inputs[train_idx], trial_inputs[test_idx]
         train_labels, test_labels = trial_labels[train_idx], trial_labels[test_idx]
 
-        model = Lasso(**param_grid, random_state=42)
+        model = ElasticNet(**model_param_grid, random_state=42)
 
         model.fit(train_inputs, train_labels)
         preds = model.predict(test_inputs)
@@ -40,30 +45,3 @@ def ml_objective(trial, trial_inputs, trial_labels):
             raise optuna.TrialPruned()
 
     return np.mean(cv_predicts)
-
-
-if __name__ == "__main__":
-    env_config = dotenv_values("./.env")
-    df = pd.read_csv(env_config["TRAIN_DATA_PATH"])
-
-    inputs, labels = preprocess_data(df=df, split=True)
-
-    func = lambda trial: ml_objective(trial, inputs, labels)
-    study = optuna.create_study(
-        direction="minimize", pruner=optuna.pruners.HyperbandPruner()
-    )
-
-    try:
-        study.optimize(func, n_trials=1000, show_progress_bar=True)
-    except KeyboardInterrupt:
-        print("\nOptimization interrupted. Saving progress...")
-
-    study_df = study.trials_dataframe()
-    study_df.to_csv(env_config["OPTUNA_DATA_PATH"], index=False)
-
-    plot_param_importances(study)
-    plt.show()
-
-    print("\n\n" + "-" * 50)
-    print(study.best_value)
-    print(study.best_params)

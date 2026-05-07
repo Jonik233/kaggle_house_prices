@@ -1,16 +1,14 @@
-DatasetVersion: V3, PreprocessingVersion: V3
+DatasetVersion: V4, PreprocessingVersion: V4
 
-model = LinearRegression()
+Ridge(alpha=2.4, random_state=42)
+VAR_THRESHOLD = 0.05
 
 Training
 ------------------------------
-Train RMSE: 0.1482
+Train RMSE: 0.1122
 
 Validation
 ------------------------------
-Val RMSE: 0.1526
+Val RMSE: 0.1330
 
-Public Score: 0.14880
-
-
-State of work: need to separate fit and transform logic into distinct methods, look up gemini note
+Public Score: 0.12483
