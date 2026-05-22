@@ -9,6 +9,6 @@ airflow-webserver.pid
 webserver_config.py
 airflow.cfg
 airflow.db
-deployment
 output.html
 .idea
+dep*
