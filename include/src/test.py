@@ -1,15 +1,20 @@
-import joblib
+import os
+import mlflow
 import numpy as np
 import pandas as pd
+from dotenv import load_dotenv
+
+load_dotenv()
 
 
-def kaggle_test(ids, test_inputs, env_config) -> None:
+def kaggle_test(ids, test_inputs) -> None:
     """
     Runs trained model on test data and saved results to submission file
-    :return: None
     """
+    test_inputs = test_inputs.astype(np.float32)
 
-    model = joblib.load(env_config["MODEL_DUMP_PATH"])
+    model_id = os.environ["MODEL_ID"]
+    model = mlflow.pyfunc.load_model(f"models:/{model_id}")
 
     # Making predictions on test data
     log_prediction = model.predict(test_inputs)
