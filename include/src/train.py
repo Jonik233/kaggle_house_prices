@@ -1,26 +1,19 @@
-import os
-import joblib
 import numpy as np
-from pathlib import Path
+from typing import Tuple
 
 from include.src.scores import get_scores
 from include.src.plotting_utils import plot_learning_curves
-from include.src.mlflow_utils import run_mlflow_tracking
 
 np.random.seed(42)
 
 
-def train(model, env_config:dict, train_inputs:np.ndarray, train_labels:np.ndarray, plot=False, mlflow_tracking=False) -> None:
+def train(model,
+          train_inputs:np.ndarray,
+          train_labels:np.ndarray,
+          plot=False,
+          save_plot=False) -> Tuple:
     """
     Trains a specified model on the titanic dataset
-    Saves metrics and model metadata using mlflow tracking in case mlflow_tracking is True
-    :param model:
-    :param env_config:
-    :param train_inputs:
-    :param train_labels:
-    :param plot: bool value, if True - plots the training metrics
-    :param mlflow_tracking: bool value, if True - tracks training experiment
-    :return: None
     """
 
     # Fetching metrics using cross validation
@@ -36,34 +29,9 @@ def train(model, env_config:dict, train_inputs:np.ndarray, train_labels:np.ndarr
 
     # Plotting and saving metrics if plot is True
     if plot:
-        save_plot = True if mlflow_tracking else False
         plot_learning_curves(model, train_inputs, train_labels, 5, save_plot)
 
     # Training model and loading it into the dump
     model.fit(train_inputs, train_labels)
-    model_path = Path(env_config["MODEL_DUMP_PATH"])
 
-    if model_path.exists():
-        os.remove(model_path)
-
-    joblib.dump(model, env_config["MODEL_DUMP_PATH"])
-
-    # Running mlflow tracking in case mlflow tracking is True
-    if mlflow_tracking:
-        tags = {
-            "Model": "LinearRegression",
-            "DatasetVersion": "V4",
-            "PreprocessVersion": "V4"
-        }
-        run_mlflow_tracking(
-            model=model,
-            model_name=tags["Model"],
-            inputs=train_inputs,
-            tracking_uri=env_config["ML_TRACKING_URI"],
-            experiment_name=tags["Model"],
-            run_name=f"Run: DatasetVersion {tags['DatasetVersion']}, Preprocessing {tags['PreprocessVersion']}",
-            tags=tags,
-            train_metrics=train_metrics,
-            val_metrics=val_metrics,
-            plot_path="plot.png"
-        )
+    return train_metrics, val_metrics
