@@ -1,17 +1,17 @@
 from pendulum import datetime
 from airflow.sdk import dag, task
 
+import os
 import numpy as np
 import pandas as pd
-from typing import Dict
-from dotenv import dotenv_values
-from sklearn.linear_model import LinearRegression, Ridge, Lasso, ElasticNet
+from sklearn.svm import SVR
+from dotenv import load_dotenv
 
 from include.src.train import train
-from include.src.config import ENV_FILE_PATH
 from include.src.preprocessing import DataPreprocessor
+from include.src.mlflow_utils import run_mlflow_tracking
 
-env_config = dotenv_values(ENV_FILE_PATH)
+load_dotenv()
 
 
 @dag(
@@ -24,42 +24,72 @@ env_config = dotenv_values(ENV_FILE_PATH)
 def training_pipeline():
 
     @task
-    def load_data(source_data_path: str) -> pd.DataFrame:
-        df = pd.read_csv(source_data_path)
-        return df
+    def run_ml_lifecycle(source_data_path:str, mlflow_tracking:bool=False, init_preprocessor:bool=False) -> dict:
+        """
+        Combines data loading, preprocessing, training, and mlflow tracking into a single
+        isolated task context to avoid XCom database bloat and serialization issues.
+        """
 
-    @task
-    def preprocess(df: pd.DataFrame, preprocessor_path: str) -> Dict[str, np.ndarray]:
-        try:
-            preprocessor = DataPreprocessor.load(preprocessor_path)
-        except FileNotFoundError:
-            preprocessor = DataPreprocessor(preprocessor_path, var_threshold=0.05)
+        # Load Data
+        df = pd.read_csv(source_data_path)
+
+        # Preprocess Data
+        if init_preprocessor:
+            preprocessor = DataPreprocessor(var_threshold=0.001405)
             preprocessor.fit(df)
+        else:
+            preprocessor = DataPreprocessor.load()
 
         inputs, labels = preprocessor.transform(df, split=True)
-        return {"inputs": inputs.tolist(), "labels": labels.tolist()}
 
-    @task
-    def train_model(train_data: Dict[str, np.ndarray], env_vars: dict) -> None:
-
-        inputs = np.array(train_data["inputs"])
-        labels = np.array(train_data["labels"])
+        # Initialize Model
+        model = SVR(kernel="rbf", C=10.436398, gamma="auto", epsilon=0.019358)
 
         train_config = {
-            "model": Ridge(alpha=2.4, random_state=42),
-            "env_config": env_vars,
+            "model": model,
             "train_inputs": inputs,
             "train_labels": labels,
             "plot": True,
-            "mlflow_tracking": True
+            "save_plot": True
         }
 
-        train(**train_config)
+        # Train Model
+        train_metrics, val_metrics = train(**train_config)
 
+        # MLflow Tracking
+        tags = {
+            "Model": model.__class__.__name__,
+            "DatasetVersion": "V4",
+            "PreprocessVersion": "V4"
+        }
 
-    data = load_data(source_data_path=env_config["TRAIN_DATA_PATH"])
-    preprocessed_data = preprocess(data, preprocessor_path=env_config["PREPROCESSOR_PATH"])
-    train_model(preprocessed_data, env_vars=env_config)
+        if mlflow_tracking:
+            run_mlflow_tracking(
+                model=model,
+                preprocessor=preprocessor,
+                model_name=tags["Model"],
+                inputs=inputs,
+                tracking_uri=os.environ["MLFLOW_TRACKING_URI"],
+                experiment_name=tags["Model"],
+                run_name=f"Run: DatasetVersion {tags['DatasetVersion']}, Preprocessing {tags['PreprocessVersion']}",
+                tags=tags,
+                train_metrics=train_metrics,
+                val_metrics=val_metrics,
+                plot_path="plot.png"
+        )
+
+        # JSON-serializable metadata for Airflow logging
+        return {
+            "status": "success",
+            "model_type": tags["Model"],
+            "dataset_version": tags["DatasetVersion"],
+            "train_score": float(train_metrics) if isinstance(train_metrics, (int, float, np.number)) else None
+        }
+
+    # Execute the unified pipeline task
+    pipeline_summary = run_ml_lifecycle(source_data_path=os.environ["TRAIN_DATA_PATH"],
+                                        mlflow_tracking=True,
+                                        init_preprocessor=True)
 
 
 training_pipeline()
