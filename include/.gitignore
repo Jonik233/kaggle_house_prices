@@ -10,6 +10,8 @@ eda/.ipynb_checkpoints
 .env
 output.html
 submission.csv
-tests
 airflow
 output
+dep1
+dep2
+dep3
