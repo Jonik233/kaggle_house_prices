@@ -1,7 +1,10 @@
+import os
+import mlflow
 import joblib
 import numpy as np
 import pandas as pd
 from typing import Union, Tuple, List
+from mlflow.exceptions import MlflowException
 
 from sklearn.pipeline import Pipeline
 from sklearn.impute import SimpleImputer
@@ -26,8 +29,7 @@ np.random.seed(42)
 
 class DataPreprocessor:
 
-    def __init__(self, save_path:str|None=None, var_threshold:float=0.01, verbose:bool=True):
-        self.save_path = save_path
+    def __init__(self, var_threshold:float=0.01, verbose:bool=True):
         self.verbose = verbose
 
         # Initializing preprocessors
@@ -54,7 +56,6 @@ class DataPreprocessor:
     def fit(self, df:pd.DataFrame) -> object:
         self._run_fit_pipeline(df)
         self.is_fitted = True
-        if self.save_path is not None: self._save()
         return self
 
 
@@ -77,7 +78,10 @@ class DataPreprocessor:
 
         ### Fitting imputers and imitating further transformations from fill_na method ###
         self.numerical_columns_to_fill = df_work.select_dtypes(include=[np.number]).columns.tolist()
+
         self.numerical_columns_to_fill.remove(TARGET)
+        self.numerical_columns_to_fill.remove("GarageYrBlt")
+
         df_work[self.numerical_columns_to_fill] = self.num_imputer.fit_transform(df_work[self.numerical_columns_to_fill])
 
         self.categorical_columns_to_fill = df_work.select_dtypes(include=["object"]).columns.tolist()
@@ -279,11 +283,21 @@ class DataPreprocessor:
             return inputs
 
 
-    def _save(self) -> None:
-        print("Saving DataPreprocessor object...")
-        joblib.dump(self, self.save_path)
-
-
     @classmethod
-    def load(cls, path: str):
-        return joblib.load(path)
+    def load(cls):
+        mlflow.set_tracking_uri(os.environ["MLFLOW_TRACKING_URI"])
+        preprocessor_path = os.environ["PREPROCESSOR_ARTIFACT_PATH"]
+        run_id = os.environ["RUN_ID"]
+
+        artifacts = mlflow.artifacts.list_artifacts(run_id=run_id)
+        artifact_paths = {artifact.path for artifact in artifacts}
+
+        if preprocessor_path not in artifact_paths:
+            raise MlflowException
+
+        local_tmp_path = mlflow.artifacts.download_artifacts(
+            run_id=run_id,
+            artifact_path=preprocessor_path
+        )
+        preprocessor = joblib.load(local_tmp_path)
+        return preprocessor
