@@ -1,16 +1,16 @@
 from pendulum import datetime
 from airflow.sdk import dag, task
 
+import os
 import numpy as np
 import pandas as pd
 from typing import Dict, List
-from dotenv import dotenv_values
+from dotenv import load_dotenv
 
 from include.src.test import kaggle_test
-from include.src.config import ENV_FILE_PATH
 from include.src.preprocessing import DataPreprocessor
 
-env_config = dotenv_values(ENV_FILE_PATH)
+load_dotenv()
 
 
 @dag(
@@ -28,19 +28,19 @@ def testing_pipeline():
         return df
 
     @task
-    def preprocess(df: pd.DataFrame, preprocessor_path: str) -> Dict[str, List]:
-        preprocessor = DataPreprocessor.load(preprocessor_path)
+    def preprocess(df: pd.DataFrame) -> Dict[str, List]:
+        preprocessor = DataPreprocessor.load()
         inputs = preprocessor.transform(df)
         return {"ids": df["Id"].tolist(), "inputs": inputs.tolist()}
 
     @task
-    def test_model(submission_ids, inputs: List, env_vars: dict) -> None:
+    def test_model(submission_ids, inputs: List) -> None:
         inputs = np.array(inputs)
-        kaggle_test(submission_ids, inputs, env_vars)
+        kaggle_test(submission_ids, inputs)
 
-    data = load_data(source_data_path=env_config["TEST_DATA_PATH"])
-    test_inputs = preprocess(data, preprocessor_path=env_config["PREPROCESSOR_PATH"])
-    test_model(submission_ids=test_inputs["ids"], inputs=test_inputs["inputs"], env_vars=env_config)
+    data = load_data(source_data_path=os.environ["TEST_DATA_PATH"])
+    test_inputs = preprocess(data)
+    test_model(submission_ids=test_inputs["ids"], inputs=test_inputs["inputs"])
 
 
 testing_pipeline()
