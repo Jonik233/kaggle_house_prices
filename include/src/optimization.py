@@ -15,7 +15,6 @@ def ml_objective(trial, df: pd.DataFrame):
 
     model_param_grid = {
         "alpha": trial.suggest_float("alpha", 0.1, 3, step=0.1),
-        "l1_ratio": trial.suggest_float("l1_ratio", 0.1, 1, step=0.1)
     }
 
     selector_param_grid = {
@@ -33,7 +32,7 @@ def ml_objective(trial, df: pd.DataFrame):
         train_inputs, test_inputs = trial_inputs[train_idx], trial_inputs[test_idx]
         train_labels, test_labels = trial_labels[train_idx], trial_labels[test_idx]
 
-        model = ElasticNet(**model_param_grid, random_state=42)
+        model = Ridge(**model_param_grid, random_state=42)
 
         model.fit(train_inputs, train_labels)
         preds = model.predict(test_inputs)

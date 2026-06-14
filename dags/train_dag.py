@@ -4,8 +4,8 @@ from airflow.sdk import dag, task
 import os
 import numpy as np
 import pandas as pd
-from sklearn.svm import SVR
 from dotenv import load_dotenv
+from sklearn.linear_model import Ridge
 
 from include.src.train import train
 from include.src.preprocessing import DataPreprocessor
@@ -35,7 +35,7 @@ def training_pipeline():
 
         # Preprocess Data
         if init_preprocessor:
-            preprocessor = DataPreprocessor(var_threshold=0.001405)
+            preprocessor = DataPreprocessor(var_threshold=0.016649)
             preprocessor.fit(df)
         else:
             preprocessor = DataPreprocessor.load()
@@ -43,7 +43,7 @@ def training_pipeline():
         inputs, labels = preprocessor.transform(df, split=True)
 
         # Initialize Model
-        model = SVR(kernel="rbf", C=10.436398, gamma="auto", epsilon=0.019358)
+        model = Ridge(alpha=3.0, random_state=42)
 
         train_config = {
             "model": model,
