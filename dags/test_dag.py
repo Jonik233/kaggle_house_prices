@@ -7,10 +7,10 @@ import pandas as pd
 from typing import Dict, List
 from dotenv import load_dotenv
 
-from include.src.test import kaggle_test
+from include.src.inference import batch_predict_and_save
 from include.src.preprocessing import DataPreprocessor
 
-load_dotenv()
+load_dotenv("include/.env")
 
 
 @dag(
@@ -36,7 +36,11 @@ def testing_pipeline():
     @task
     def test_model(submission_ids, inputs: List) -> None:
         inputs = np.array(inputs)
-        kaggle_test(submission_ids, inputs)
+        batch_predict_and_save(model_uri=os.environ["MODEL_URI"],
+                               ids=submission_ids,
+                               test_inputs=inputs,
+                               output_path=os.environ["SUBMISSION_PATH"])
+
 
     data = load_data(source_data_path=os.environ["TEST_DATA_PATH"])
     test_inputs = preprocess(data)
