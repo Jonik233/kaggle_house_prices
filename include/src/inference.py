@@ -10,7 +10,7 @@ def batch_predict_and_save(model_uri: str, ids: np.ndarray, test_inputs: np.ndar
     test_inputs = test_inputs.astype(np.float32)
 
     # Load model via URI passed as an argument, not hardcoded inside the function
-    model = mlflow.pyfunc.load_model(f"models:/{model_uri}")
+    model = mlflow.pyfunc.load_model(model_uri)
 
     # Making predictions on test data
     log_prediction = model.predict(test_inputs)
