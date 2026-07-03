@@ -1,12 +1,18 @@
 import os
+import joblib
 import mlflow
 import numpy as np
 from typing import Dict
+from dotenv import load_dotenv
 from mlflow.models import infer_signature
+from include.src.preprocessing import DataPreprocessor
+
+load_dotenv()
 
 
 def run_mlflow_tracking(
     model,
+    preprocessor: DataPreprocessor,
     model_name: str,
     inputs: np.ndarray,
     tracking_uri: str,
@@ -16,7 +22,7 @@ def run_mlflow_tracking(
     train_metrics: Dict[str, float],
     val_metrics: Dict[str, float],
     plot_path: str
-):
+) -> None:
 
     # Setting mlflow tracking uri to project root directory
     mlflow.set_tracking_uri(tracking_uri)
@@ -39,6 +45,11 @@ def run_mlflow_tracking(
         # Logging matplotlib metrics plot
         mlflow.log_artifact(plot_path)
         os.remove(plot_path)
+
+        # Logging preprocessor
+        joblib.dump(preprocessor, os.environ["PREPROCESSOR_ARTIFACT_PATH"])
+        mlflow.log_artifact(os.environ["PREPROCESSOR_ARTIFACT_PATH"])
+        os.remove(os.environ["PREPROCESSOR_ARTIFACT_PATH"])
 
         # Logging hyperparameters
         mlflow.log_params(model.get_params())

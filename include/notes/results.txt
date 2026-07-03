@@ -1,0 +1,14 @@
+DatasetVersion: V4, PreprocessingVersion: V4
+
+Ridge(alpha=3.0, random_state=42)
+DataPreprocessor(var_threshold=0.016649)
+
+Training
+------------------------------
+Train RMSE: 0.1072
+
+Validation
+------------------------------
+Val RMSE: 0.1336
+
+Public Score: 0.12961

@@ -1,0 +1,17 @@
+mlruns
+dump
+data
+optuna_data
+.DS_Store
+src/t.py
+src/__pycache__
+.idea
+eda/.ipynb_checkpoints
+.env
+output.html
+submission.csv
+airflow
+output
+dep1
+dep2
+dep3
